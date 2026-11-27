@@ -1,6 +1,9 @@
 #include <catch2/catch_all.hpp>
 #include "buffer_service.h"
 
+#include <cstdlib>
+#include <filesystem>
+
 using namespace hms;
 
 namespace {
@@ -93,6 +96,49 @@ TEST_CASE("BufferService isHealthy false when no frames", "[buffer_service]") {
     BufferService svc(config);
 
     REQUIRE_FALSE(svc.isHealthy());
+}
+
+// A failed model load at startup must not disable detection for the life of
+// the process: ensureDetectionEngine() retries on every call while unloaded.
+TEST_CASE("BufferService ensureDetectionEngine retries a failed model load", "[buffer_service]") {
+    auto config = makeTestConfig();
+    config.detection.model_path = "/nonexistent_retry_test.onnx";
+    BufferService svc(config);
+
+    svc.loadDetectionModel();
+    REQUIRE(svc.getDetectionEngine() == nullptr);
+
+    // Still unloadable: each call retries and returns null without crashing
+    REQUIRE(svc.ensureDetectionEngine() == nullptr);
+    REQUIRE(svc.ensureDetectionEngine() == nullptr);
+}
+
+// Recovery: the load fails first, then the model becomes loadable and the
+// next ensureDetectionEngine() picks it up. Needs a real model:
+//   HMS_TEST_MODEL=/path/to/model.onnx ./detection_tests
+TEST_CASE("BufferService ensureDetectionEngine recovers once the model loads", "[buffer_service][model]") {
+    const char* src = std::getenv("HMS_TEST_MODEL");
+    if (!src || !std::filesystem::exists(src)) {
+        SKIP("HMS_TEST_MODEL not set");
+    }
+
+    auto target = std::filesystem::temp_directory_path() / "hms_retry_test_model.onnx";
+    std::filesystem::remove(target);
+
+    auto config = makeTestConfig();
+    config.detection.model_path = target.string();
+    config.detection.gpu_enabled = false;  // keep the test off the GPU
+    BufferService svc(config);
+
+    svc.loadDetectionModel();
+    REQUIRE(svc.getDetectionEngine() == nullptr);
+
+    std::filesystem::copy_file(src, target);
+    auto engine = svc.ensureDetectionEngine();
+    std::filesystem::remove(target);
+
+    REQUIRE(engine != nullptr);
+    REQUIRE(svc.getDetectionEngine() == engine);
 }
 
 TEST_CASE("BufferService all cameras disabled yields empty", "[buffer_service]") {

@@ -64,6 +64,11 @@ void BufferService::stopAll() {
 // --- Detection ---
 
 void BufferService::loadDetectionModel() {
+    std::lock_guard lock(detection_mutex_);
+    loadDetectionModelLocked();
+}
+
+void BufferService::loadDetectionModelLocked() {
     auto model_path = config_.detection.model_path;
 
     if (!std::filesystem::exists(model_path)) {
@@ -83,8 +88,8 @@ void BufferService::loadDetectionModel() {
 }
 
 void BufferService::startDetection() {
-    if (!detection_engine_) loadDetectionModel();
-    if (!detection_engine_) return;
+    auto engine = ensureDetectionEngine();
+    if (!engine) return;
 
     // Create per-camera workers
     for (const auto& [id, state] : cameras_) {
@@ -92,7 +97,7 @@ void BufferService::startDetection() {
         if (cam_it == config_.cameras.end()) continue;
 
         auto worker = std::make_unique<DetectionWorker>(
-            id, state.buffer, detection_engine_,
+            id, state.buffer, engine,
             cam_it->second, config_.detection);
         worker->start();
         detection_workers_[id] = std::move(worker);
@@ -108,10 +113,21 @@ void BufferService::stopDetection() {
         worker->stop();
     }
     detection_workers_.clear();
+    std::lock_guard lock(detection_mutex_);
     detection_engine_.reset();
 }
 
 std::shared_ptr<DetectionEngine> BufferService::getDetectionEngine() const {
+    std::lock_guard lock(detection_mutex_);
+    return detection_engine_;
+}
+
+std::shared_ptr<DetectionEngine> BufferService::ensureDetectionEngine() {
+    std::lock_guard lock(detection_mutex_);
+    if (!detection_engine_) {
+        spdlog::info("Detection model not loaded, retrying load");
+        loadDetectionModelLocked();
+    }
     return detection_engine_;
 }
 

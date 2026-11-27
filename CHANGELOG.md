@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+- **Motion events lost when the service starts before the network is up**: `EventManager::start()` returned early when MQTT was not yet connected, so the motion topics were never registered and the reconnect handler had nothing to re-subscribe. The service kept running (RTSP, periodic snapshots, health OK) but ignored every motion event until restarted. Subscriptions are now always registered and made on every connect.
+- **Detection disabled for the life of the process after a failed model load**: a model validation failure at startup (e.g. CUDA not ready during boot) left detection off until restart. The model load is now retried on each motion event while it is not loaded (`BufferService::ensureDetectionEngine()`).
+
 ### Changed
+- Pin hms-shared v1.6.13.
 - The MQTT examples in `docs/phase4-mqtt-events.md` take the broker and credentials from `MQTT_HOST`, `MQTT_USER` and `MQTT_PASS`.
 - `event_manager_test` connects to a throwaway broker named by `HMS_DETECTION_TEST_MQTT` and skips its broker tests when that is unset; `e2e_confidence_gate_test.py` reads the live broker settings and the service account from the environment.
 - `install.sh` gives the install directory to the user running it.
