@@ -12,8 +12,8 @@ Scenarios:
   4. NARROW MISS:  gate=0.88, car in classes → ~80% < 88%  → no result (gate above typical conf)
   5. NO MATCH:     gate=0.70, no car class   → 0 dets      → no result, no recording, no snapshot
 
-Usage:
-  sudo python3 e2e_confidence_gate_test.py
+Usage (broker from HMS_TEST_MQTT_BROKER / _PORT / _USER / _PASS; skipped if unset):
+  sudo -E python3 e2e_confidence_gate_test.py
   sudo python3 e2e_confidence_gate_test.py --scenario 1
   sudo python3 e2e_confidence_gate_test.py --scenario 3,4
 """
@@ -29,10 +29,15 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-MQTT_BROKER = "192.168.2.15"
-MQTT_PORT = 1883
-MQTT_USER = "aamat"
-MQTT_PASS = "exploracion"
+# Broker settings come from the environment (never commit credentials):
+#   HMS_TEST_MQTT_BROKER, HMS_TEST_MQTT_PORT, HMS_TEST_MQTT_USER, HMS_TEST_MQTT_PASS
+MQTT_BROKER = os.environ.get("HMS_TEST_MQTT_BROKER", "")
+MQTT_PORT = int(os.environ.get("HMS_TEST_MQTT_PORT", "1883"))
+MQTT_USER = os.environ.get("HMS_TEST_MQTT_USER", "")
+MQTT_PASS = os.environ.get("HMS_TEST_MQTT_PASS", "")
+if not MQTT_BROKER:
+    print("SKIP: HMS_TEST_MQTT_BROKER not set")
+    sys.exit(0)
 TOPIC_PREFIX = "yolo_detection"
 CAMERA_ID = "front_door"
 SERVICE_USER = "aamat"

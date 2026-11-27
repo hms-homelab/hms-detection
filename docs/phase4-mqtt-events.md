@@ -114,16 +114,16 @@ sudo systemctl stop yolo-detection
 cd /opt/yolo_detection/hms-detection
 ./yolo_detection_cpp/build/services/detection/hms_detection --config config.yaml
 
-# Monitor MQTT
-mosquitto_sub -h 192.168.2.15 -u aamat -P exploracion -t "yolo_detection/#" -v
+# Monitor MQTT (set MQTT_HOST / MQTT_USER / MQTT_PASS for your broker)
+mosquitto_sub -h "$MQTT_HOST" -u "$MQTT_USER" -P "$MQTT_PASS" -t "yolo_detection/#" -v
 
 # Trigger motion
-mosquitto_pub -h 192.168.2.15 -u aamat -P exploracion \
+mosquitto_pub -h "$MQTT_HOST" -u "$MQTT_USER" -P "$MQTT_PASS" \
   -t "camera/event/motion/start" \
   -m '{"camera_id":"front_door","post_roll_seconds":5}'
 
 # Wait, then stop
-mosquitto_pub -h 192.168.2.15 -u aamat -P exploracion \
+mosquitto_pub -h "$MQTT_HOST" -u "$MQTT_USER" -P "$MQTT_PASS" \
   -t "camera/event/motion/stop" \
   -m '{"camera_id":"front_door"}'
 

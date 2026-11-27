@@ -7,12 +7,19 @@
 #include <spdlog/sinks/ringbuffer_sink.h>
 
 #include <chrono>
+#include <cstdlib>
+#include <string>
 #include <thread>
 
 using namespace hms;
 using Clock = std::chrono::steady_clock;
 
 namespace {
+
+std::string envOr(const char* name, const std::string& fallback) {
+    const char* v = std::getenv(name);
+    return (v && *v) ? std::string(v) : fallback;
+}
 
 hms::AppConfig makeTestConfig() {
     hms::AppConfig config;
@@ -39,10 +46,10 @@ hms::AppConfig makeTestConfig() {
     config.timeline.events_dir = "/tmp/hms_test_events";
     config.timeline.snapshots_dir = "/tmp/hms_test_snapshots";
 
-    config.mqtt.broker = "192.168.2.15";
-    config.mqtt.port = 1883;
-    config.mqtt.username = "aamat";
-    config.mqtt.password = "exploracion";
+    config.mqtt.broker = envOr("HMS_TEST_MQTT_BROKER", "");
+    config.mqtt.port = std::stoi(envOr("HMS_TEST_MQTT_PORT", "1883"));
+    config.mqtt.username = envOr("HMS_TEST_MQTT_USER", "");
+    config.mqtt.password = envOr("HMS_TEST_MQTT_PASS", "");
     config.mqtt.topic_prefix = "test_detection";
 
     config.api.host = "0.0.0.0";
@@ -55,17 +62,28 @@ hms::AppConfig makeTestConfig() {
 
 hms::MqttConfig makeMqttConfig() {
     hms::MqttConfig cfg;
-    cfg.broker = "192.168.2.15";
-    cfg.port = 1883;
-    cfg.username = "aamat";
-    cfg.password = "exploracion";
+    cfg.broker = envOr("HMS_TEST_MQTT_BROKER", "");
+    cfg.port = std::stoi(envOr("HMS_TEST_MQTT_PORT", "1883"));
+    cfg.username = envOr("HMS_TEST_MQTT_USER", "");
+    cfg.password = envOr("HMS_TEST_MQTT_PASS", "");
     cfg.topic_prefix = "test_detection";
     return cfg;
 }
 
+// The MQTT tests need a live broker. Set HMS_TEST_MQTT_BROKER (and
+// HMS_TEST_MQTT_USER / HMS_TEST_MQTT_PASS / HMS_TEST_MQTT_PORT if needed);
+// without it they are skipped.
+#define REQUIRE_TEST_BROKER()                                         \
+    do {                                                              \
+        if (envOr("HMS_TEST_MQTT_BROKER", "").empty()) {              \
+            SKIP("HMS_TEST_MQTT_BROKER not set");                     \
+        }                                                             \
+    } while (0)
+
 }  // namespace
 
 TEST_CASE("EventManager ignores duplicate motion_start for same camera", "[event_manager]") {
+    REQUIRE_TEST_BROKER();
     auto config = makeTestConfig();
     auto buffer_service = std::make_shared<BufferService>(config);
     auto mqtt = std::make_shared<hms::MqttClient>(makeMqttConfig());
@@ -103,6 +121,7 @@ TEST_CASE("EventManager ignores duplicate motion_start for same camera", "[event
 }
 
 TEST_CASE("EventManager allows events for different cameras", "[event_manager]") {
+    REQUIRE_TEST_BROKER();
     auto config = makeTestConfig();
 
     // Add a second camera
@@ -140,6 +159,7 @@ TEST_CASE("EventManager allows events for different cameras", "[event_manager]")
 }
 
 TEST_CASE("EventManager cleanup allows re-use after event completes", "[event_manager]") {
+    REQUIRE_TEST_BROKER();
     auto config = makeTestConfig();
     auto buffer_service = std::make_shared<BufferService>(config);
     auto mqtt = std::make_shared<hms::MqttClient>(makeMqttConfig());
@@ -175,6 +195,7 @@ TEST_CASE("EventManager cleanup allows re-use after event completes", "[event_ma
 // up, EventManager::start() saw MQTT disconnected and skipped its subscriptions.
 // MQTT connected seconds later but motion events were never received again.
 TEST_CASE("EventManager receives motion events when MQTT connects after start", "[event_manager][startup]") {
+    REQUIRE_TEST_BROKER();
     auto config = makeTestConfig();
     auto buffer_service = std::make_shared<BufferService>(config);
     auto mqtt = std::make_shared<hms::MqttClient>(makeMqttConfig());
@@ -471,6 +492,7 @@ TEST_CASE("Multiple cameras with different gates", "[event_manager][confidence_g
 }
 
 TEST_CASE("EventManager motion_stop ends active event", "[event_manager]") {
+    REQUIRE_TEST_BROKER();
     auto config = makeTestConfig();
     auto buffer_service = std::make_shared<BufferService>(config);
     auto mqtt = std::make_shared<hms::MqttClient>(makeMqttConfig());
