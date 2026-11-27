@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Motion events lost when the service starts before the network is up**: `EventManager::start()` returned early when MQTT was not yet connected, so the motion topics were never registered and the reconnect handler had nothing to re-subscribe. The service kept running (RTSP, periodic snapshots, health OK) but ignored every motion event until restarted. Subscriptions are now always registered and made on every connect.
+- **Detection disabled for the life of the process after a failed model load**: a model validation failure at startup (e.g. CUDA not ready during boot) left detection off until restart. The model load is now retried on each motion event while it is not loaded (`BufferService::ensureDetectionEngine()`).
+
+### Changed
+- Pin hms-shared v1.6.13.
+
 ## v2.14.0 (2026-03-17)
 
 ### Added

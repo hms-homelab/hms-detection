@@ -3,6 +3,9 @@
 #include "mqtt_client.h"
 #include "config_manager.h"
 
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/ringbuffer_sink.h>
+
 #include <chrono>
 #include <thread>
 
@@ -166,6 +169,47 @@ TEST_CASE("EventManager cleanup allows re-use after event completes", "[event_ma
 
     mgr.stop();
     mqtt->disconnect();
+}
+
+// Regression: the AI box rebooted, the service started before the network was
+// up, EventManager::start() saw MQTT disconnected and skipped its subscriptions.
+// MQTT connected seconds later but motion events were never received again.
+TEST_CASE("EventManager receives motion events when MQTT connects after start", "[event_manager][startup]") {
+    auto config = makeTestConfig();
+    auto buffer_service = std::make_shared<BufferService>(config);
+    auto mqtt = std::make_shared<hms::MqttClient>(makeMqttConfig());
+    REQUIRE_FALSE(mqtt->isConnected());  // broker not reached yet, as at boot
+
+    auto sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(512);
+    auto previous_logger = spdlog::default_logger();
+    spdlog::set_default_logger(std::make_shared<spdlog::logger>("em_startup_test", sink));
+
+    EventManager mgr(buffer_service, mqtt, nullptr, nullptr, config);
+    mgr.start();
+
+    // The network comes up after start()
+    REQUIRE(mqtt->connect());
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+    mqtt->publish("camera/event/motion/start",
+                  R"({"camera_id":"test_cam","post_roll_seconds":1})");
+
+    bool received = false;
+    for (int i = 0; i < 30 && !received; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        for (const auto& line : sink->last_formatted()) {
+            if (line.find("motion start for test_cam") != std::string::npos) {
+                received = true;
+                break;
+            }
+        }
+    }
+
+    mgr.stop();
+    mqtt->disconnect();
+    spdlog::set_default_logger(previous_logger);
+
+    REQUIRE(received);
 }
 
 // ============================================================================

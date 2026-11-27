@@ -8,6 +8,7 @@
 #include "config_manager.h"
 
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -54,6 +55,10 @@ public:
     /// Get the shared detection engine (may be null if model not loaded)
     std::shared_ptr<DetectionEngine> getDetectionEngine() const;
 
+    /// Get the detection engine, retrying the model load first if it failed
+    /// earlier (e.g. CUDA not ready at boot). Called on each motion event.
+    std::shared_ptr<DetectionEngine> ensureDetectionEngine();
+
     /// Get latest detection result for a camera
     std::optional<DetectionResult> getDetectionResult(const std::string& camera_id) const;
 
@@ -88,7 +93,11 @@ private:
     hms::AppConfig config_;
     std::unordered_map<std::string, CameraState> cameras_;
 
+    /// loadDetectionModel() body; caller holds detection_mutex_
+    void loadDetectionModelLocked();
+
     // Detection
+    mutable std::mutex detection_mutex_;  // guards detection_engine_ (and serializes model loads)
     std::shared_ptr<DetectionEngine> detection_engine_;
     std::unordered_map<std::string, std::unique_ptr<DetectionWorker>> detection_workers_;
 };

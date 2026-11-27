@@ -34,9 +34,16 @@ EventManager::~EventManager() {
 void EventManager::start() {
     running_ = true;
 
-    if (!mqtt_ || !mqtt_->isConnected()) {
-        spdlog::warn("EventManager: MQTT not connected, skipping subscriptions");
+    if (!mqtt_) {
+        spdlog::warn("EventManager: no MQTT client, motion events disabled");
         return;
+    }
+
+    // Register the subscriptions even when the broker is not reachable yet
+    // (e.g. the service started before the network was up at boot). The
+    // MqttClient keeps them and (re)subscribes on every connect.
+    if (!mqtt_->isConnected()) {
+        spdlog::warn("EventManager: MQTT not connected yet, subscriptions will be made on connect");
     }
 
     // Subscribe to motion start/stop topics
@@ -221,11 +228,12 @@ void EventManager::processEvent(const std::string& camera_id, int post_roll_seco
 
     // 1. Get camera buffer and detection engine
     auto buffer = buffer_service_->getCameraBuffer(camera_id);
-    auto engine = buffer_service_->getDetectionEngine();
     if (!buffer) {
         spdlog::error("EventManager: no buffer for camera {}", camera_id);
         return;
     }
+    // Retries the model load if it failed earlier (e.g. CUDA not ready at boot)
+    auto engine = buffer_service_->ensureDetectionEngine();
 
     // Signal GPU coordinator — abort any periodic moondream inference so
     // Ollama can evict moondream and free VRAM for YOLO
