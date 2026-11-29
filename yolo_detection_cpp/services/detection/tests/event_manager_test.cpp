@@ -4,12 +4,36 @@
 #include "config_manager.h"
 
 #include <chrono>
+#include <cstdlib>
+#include <string>
 #include <thread>
 
 using namespace hms;
 using Clock = std::chrono::steady_clock;
 
 namespace {
+
+// The broker these tests publish motion events to: HMS_DETECTION_TEST_MQTT
+// ("host" or "host:port"), a throwaway one such as
+//     docker run --rm -d -p 127.0.0.1:18833:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
+//     HMS_DETECTION_TEST_MQTT=127.0.0.1:18833 ./event_manager_test
+// Never a real home broker: a live detector there would act on the events.
+// Unset, the tests that need a broker are skipped.
+struct TestBroker {
+    std::string host = "127.0.0.1";
+    int port = 1;
+};
+
+TestBroker testBroker() {
+    TestBroker b;
+    if (const char* v = std::getenv("HMS_DETECTION_TEST_MQTT"); v && *v) {
+        const std::string s(v);
+        const auto colon = s.rfind(':');
+        b.host = s.substr(0, colon);
+        b.port = colon == std::string::npos ? 1883 : std::stoi(s.substr(colon + 1));
+    }
+    return b;
+}
 
 hms::AppConfig makeTestConfig() {
     hms::AppConfig config;
@@ -36,10 +60,9 @@ hms::AppConfig makeTestConfig() {
     config.timeline.events_dir = "/tmp/hms_test_events";
     config.timeline.snapshots_dir = "/tmp/hms_test_snapshots";
 
-    config.mqtt.broker = "192.168.2.15";
-    config.mqtt.port = 1883;
-    config.mqtt.username = "aamat";
-    config.mqtt.password = "exploracion";
+    const auto broker = testBroker();
+    config.mqtt.broker = broker.host;
+    config.mqtt.port = broker.port;
     config.mqtt.topic_prefix = "test_detection";
 
     config.api.host = "0.0.0.0";
@@ -51,11 +74,12 @@ hms::AppConfig makeTestConfig() {
 }
 
 hms::MqttConfig makeMqttConfig() {
+    if (!std::getenv("HMS_DETECTION_TEST_MQTT"))
+        SKIP("set HMS_DETECTION_TEST_MQTT to a throwaway broker to run this test");
+    const auto broker = testBroker();
     hms::MqttConfig cfg;
-    cfg.broker = "192.168.2.15";
-    cfg.port = 1883;
-    cfg.username = "aamat";
-    cfg.password = "exploracion";
+    cfg.broker = broker.host;
+    cfg.port = broker.port;
     cfg.topic_prefix = "test_detection";
     return cfg;
 }

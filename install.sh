@@ -17,7 +17,7 @@ fi
 if [ ! -d "${INSTALL_DIR}" ]; then
     echo "Creating ${INSTALL_DIR} (requires sudo)..."
     sudo mkdir -p "${INSTALL_DIR}"
-    sudo chown aamat:aamat "${INSTALL_DIR}"
+    sudo chown "$(id -un):$(id -gn)" "${INSTALL_DIR}"
 fi
 
 # Copy binary

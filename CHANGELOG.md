@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The MQTT examples in `docs/phase4-mqtt-events.md` take the broker and credentials from `MQTT_HOST`, `MQTT_USER` and `MQTT_PASS`.
+- `event_manager_test` connects to a throwaway broker named by `HMS_DETECTION_TEST_MQTT` and skips its broker tests when that is unset; `e2e_confidence_gate_test.py` reads the live broker settings and the service account from the environment.
+- `install.sh` gives the install directory to the user running it.
+
 ## v2.14.0 (2026-03-17)
 
 ### Added
@@ -141,7 +148,7 @@
 
 ### Added
 - HTTP endpoints for `/snapshots/{filename}` and `/events/{filename}` static file serving
-- Absolute URLs in MQTT result/context messages (`http://192.168.2.5:8000/snapshots/...`)
+- Absolute URLs in MQTT result/context messages (`http://<host>:8000/snapshots/...`)
 - Path traversal protection on file serving endpoints
 - try/catch around DB logging and LLaVA calls to prevent event thread hangs
 

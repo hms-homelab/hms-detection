@@ -12,10 +12,15 @@ Scenarios:
   4. NARROW MISS:  gate=0.88, car in classes → ~80% < 88%  → no result (gate above typical conf)
   5. NO MATCH:     gate=0.70, no car class   → 0 dets      → no result, no recording, no snapshot
 
+The broker is the one the live service uses, given in the environment:
+MQTT_HOST, MQTT_PORT (default 1883), MQTT_USER, MQTT_PASS (empty = no auth).
+SERVICE_USER is the account that owns the service config (default: the user
+who ran sudo).
+
 Usage:
-  sudo python3 e2e_confidence_gate_test.py
-  sudo python3 e2e_confidence_gate_test.py --scenario 1
-  sudo python3 e2e_confidence_gate_test.py --scenario 3,4
+  sudo --preserve-env=MQTT_HOST,MQTT_PORT,MQTT_USER,MQTT_PASS python3 e2e_confidence_gate_test.py
+  sudo --preserve-env=MQTT_HOST,MQTT_PORT,MQTT_USER,MQTT_PASS python3 e2e_confidence_gate_test.py --scenario 1
+  sudo --preserve-env=MQTT_HOST,MQTT_PORT,MQTT_USER,MQTT_PASS python3 e2e_confidence_gate_test.py --scenario 3,4
 """
 
 import argparse
@@ -29,13 +34,13 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-MQTT_BROKER = "192.168.2.15"
-MQTT_PORT = 1883
-MQTT_USER = "aamat"
-MQTT_PASS = "exploracion"
+MQTT_BROKER = os.environ.get("MQTT_HOST", "localhost")
+MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
+MQTT_USER = os.environ.get("MQTT_USER", "")
+MQTT_PASS = os.environ.get("MQTT_PASS", "")
 TOPIC_PREFIX = "yolo_detection"
 CAMERA_ID = "front_door"
-SERVICE_USER = "aamat"
+SERVICE_USER = os.environ.get("SERVICE_USER") or os.environ.get("SUDO_USER") or "root"
 
 CONFIG_SRC = "/opt/yolo_detection/config.yaml"
 CONFIG_DST = "/opt/hms-detection/config.yaml"
@@ -51,7 +56,8 @@ class MqttCollector:
         self.camera_id = camera_id
         self.messages = {}
         self.client = mqtt.Client(client_id=f"e2e_test_{os.getpid()}")
-        self.client.username_pw_set(MQTT_USER, MQTT_PASS)
+        if MQTT_USER:
+            self.client.username_pw_set(MQTT_USER, MQTT_PASS)
         self.client.on_message = self._on_message
         self._lock = threading.Lock()
 
@@ -80,8 +86,9 @@ class MqttCollector:
 
 
 def send_motion(camera_id, action, post_roll=5):
+    auth = ["-u", MQTT_USER, "-P", MQTT_PASS] if MQTT_USER else []
     subprocess.run([
-        "mosquitto_pub", "-h", MQTT_BROKER, "-u", MQTT_USER, "-P", MQTT_PASS,
+        "mosquitto_pub", "-h", MQTT_BROKER, "-p", str(MQTT_PORT), *auth,
         "-t", f"camera/event/motion/{action}",
         "-m", json.dumps({"camera_id": camera_id, "post_roll_seconds": post_roll})
     ], check=True)
