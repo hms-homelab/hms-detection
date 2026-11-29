@@ -11,6 +11,10 @@ yolo_detection_cpp/vcpkg_installed/
 *.pt
 *.onnx
 
+# Python bytecode
+__pycache__/
+*.pyc
+
 # Logs
 logs/
 *.log
