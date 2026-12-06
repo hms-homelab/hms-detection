@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(yolo_detection_cpp VERSION 2.15.0 LANGUAGES CXX)
+project(yolo_detection_cpp VERSION 2.15.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,7 +38,9 @@ include(FetchContent)
 FetchContent_Declare(
     hms_shared
     GIT_REPOSITORY https://github.com/hms-homelab/hms-shared.git
-    GIT_TAG        v1.6.13
+    # v1.9.2: MqttClient no longer drops a burst of publishes with MQTT error
+    # -12; also carries the Paho 1.3.13 connect-deadlock and DbPool fixes.
+    GIT_TAG        v1.9.2
 )
 set(HMS_SHARED_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(hms_shared)
